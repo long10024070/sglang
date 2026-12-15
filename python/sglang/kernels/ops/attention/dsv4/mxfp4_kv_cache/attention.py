@@ -73,11 +73,16 @@ def _check_query(q: torch.Tensor, softmax_scale: float) -> None:
         or q.shape[1] <= 0
         or q.shape[2] != 512
         or q.dtype != torch.bfloat16
+        or q.data_ptr() % 16 != 0
         or q.stride(2) != 1
         or q.stride(1) < 512
+        or q.stride(1) % 8 != 0
         or q.stride(0) < q.shape[1] * q.stride(1)
+        or q.stride(0) % 8 != 0
     ):
-        raise ValueError("V4.1 queries require non-overlapping BF16 [n, h, 512]")
+        raise ValueError(
+            "V4.1 queries require non-overlapping 16-byte aligned BF16 [n, h, 512]"
+        )
     if not math.isfinite(softmax_scale) or softmax_scale <= 0:
         raise ValueError("softmax_scale must be finite and positive")
 
@@ -121,11 +126,16 @@ def _check_or_alloc_out(q: torch.Tensor, out: torch.Tensor | None) -> torch.Tens
         out.device != q.device
         or out.dtype != q.dtype
         or out.shape != q.shape
+        or out.data_ptr() % 16 != 0
         or out.stride(2) != 1
         or out.stride(1) < 512
+        or out.stride(1) % 8 != 0
         or out.stride(0) < q.shape[1] * out.stride(1)
+        or out.stride(0) % 8 != 0
     ):
-        raise ValueError("out requires non-overlapping BF16 [n, h, 512]")
+        raise ValueError(
+            "out requires non-overlapping 16-byte aligned BF16 [n, h, 512]"
+        )
     return out
 
 
@@ -138,14 +148,18 @@ def _check_inv_rope(
         or freqs.dtype != torch.float32
         or freqs.ndim != 2
         or freqs.shape[1] != 64
+        or freqs.data_ptr() % 16 != 0
         or freqs.stride(1) != 1
         or freqs.stride(0) < 64
+        or freqs.stride(0) % 4 != 0
         or positions.device != device
         or positions.dtype not in (torch.int32, torch.int64)
         or positions.shape != (rows,)
         or not positions.is_contiguous()
     ):
-        raise ValueError("Inverse RoPE requires FP32 [positions, 64] and integer [n]")
+        raise ValueError(
+            "Inverse RoPE requires 16-byte aligned FP32 [positions, 64] and integer [n]"
+        )
 
 
 def _prepare(

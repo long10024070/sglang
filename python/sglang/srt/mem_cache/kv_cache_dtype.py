@@ -145,7 +145,6 @@ def configure_kv_cache_dtype(
         if not _is_hip:
             raise ValueError("mxfp4_dsv41 KV cache currently requires ROCm gfx950")
         kv_cache_dtype = torch.uint8
-        resolved_kv_cache_dtype = "mxfp4_dsv41"
     elif server_args_kv_cache_dtype in ("bf16", "bfloat16"):
         kv_cache_dtype = torch.bfloat16
     elif server_args_kv_cache_dtype == "int8":

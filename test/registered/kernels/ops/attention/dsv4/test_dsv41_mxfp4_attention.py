@@ -494,6 +494,55 @@ class TestDSV41MXFP4Attention(CustomTestCase):
         # RoPE is part of the physical cache but is outside NoPE quantization.
         self.assertTrue(torch.equal(cache.rope, values[:, 448:]))
 
+    def test_misaligned_query_output_and_rope_views_are_rejected(self):
+        """Vector loads and stores require 16-byte aligned base pointers and strides."""
+        _, _, cache = self._literal_cache(8)
+        indices = torch.arange(8, device="cuda", dtype=torch.int32).repeat(2, 1)
+        lengths = torch.full((2,), 8, device="cuda", dtype=torch.int32)
+        q = torch.zeros((2, 2, 512), device="cuda", dtype=torch.bfloat16)
+
+        # A 514-element head stride is not a multiple of 8 BF16 elements.
+        bad_q_stride = torch.zeros((2, 2, 514), device="cuda", dtype=torch.bfloat16)[
+            :, :, :512
+        ]
+        with self.assertRaisesRegex(ValueError, "16-byte aligned"):
+            dsv41_mxfp4_decode(bad_q_stride, cache, indices, lengths, None)
+
+        # Aligned strides, but a base pointer offset by one BF16 element.
+        bad_q_base = torch.zeros((2, 2, 520), device="cuda", dtype=torch.bfloat16)[
+            ..., 1:513
+        ]
+        with self.assertRaisesRegex(ValueError, "16-byte aligned"):
+            dsv41_mxfp4_decode(bad_q_base, cache, indices, lengths, None)
+
+        bad_out_stride = torch.zeros((2, 2, 514), device="cuda", dtype=torch.bfloat16)[
+            :, :, :512
+        ]
+        with self.assertRaisesRegex(ValueError, "16-byte aligned"):
+            dsv41_mxfp4_prefill(q, cache, indices, lengths, None, out=bad_out_stride)
+
+        bad_out_base = torch.zeros((2, 2, 520), device="cuda", dtype=torch.bfloat16)[
+            ..., 1:513
+        ]
+        with self.assertRaisesRegex(ValueError, "16-byte aligned"):
+            dsv41_mxfp4_prefill(q, cache, indices, lengths, None, out=bad_out_base)
+
+        positions = torch.zeros((2,), device="cuda", dtype=torch.int64)
+        for bad_freqs in (
+            torch.zeros((8, 66), device="cuda", dtype=torch.float32)[:, :64],
+            torch.zeros((8, 68), device="cuda", dtype=torch.float32)[:, 1:65],
+        ):
+            with self.subTest(freqs_stride=bad_freqs.stride()):
+                with self.assertRaisesRegex(ValueError, "16-byte aligned"):
+                    dsv41_mxfp4_decode(
+                        q,
+                        cache,
+                        indices,
+                        lengths,
+                        None,
+                        inv_rope=(bad_freqs, positions),
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

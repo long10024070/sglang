@@ -401,6 +401,30 @@ class TestMXFP4Store(CustomTestCase):
                 self.assertTrue(torch.equal(raw_a, raw_b))
                 self.assertTrue(torch.all(raw_a[0] == 0xAB))
 
+    def test_norm_rope_store_rejects_misaligned_source_rows_and_weights(self):
+        """BF16 sources cast to uint32 require 4-byte aligned base pointers."""
+        rows = 4
+        raw = torch.full((rows, 368), 0xAB, dtype=torch.uint8, device="cuda")
+        cache = make_dsv41_mxfp4_views(raw)
+        freq = torch.ones((4, 32), dtype=torch.complex64, device="cuda")
+        positions = torch.zeros(rows, dtype=torch.int64, device="cuda")
+        locations = torch.zeros(rows, dtype=torch.int32, device="cuda")
+        weight = torch.ones(512, dtype=torch.bfloat16, device="cuda")
+
+        # Even row stride, but the base pointer is only 2-byte aligned.
+        bad_kv = torch.zeros((rows, 516), dtype=torch.bfloat16, device="cuda")[:, 1:513]
+        with self.assertRaisesRegex(RuntimeError, "4-byte aligned"):
+            dsv41_mxfp4_norm_rope_store(
+                bad_kv, weight, 1e-6, freq, positions, locations, cache
+            )
+
+        kv = torch.zeros((rows, 514), dtype=torch.bfloat16, device="cuda")[:, :512]
+        bad_weight = torch.ones(514, dtype=torch.bfloat16, device="cuda")[1:513]
+        with self.assertRaisesRegex(RuntimeError, "4-byte aligned"):
+            dsv41_mxfp4_norm_rope_store(
+                kv, bad_weight, 1e-6, freq, positions, locations, cache
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -389,7 +389,11 @@ struct DSV41MXFP4StoreKernel {
         .with_dtype<uint8_t>()
         .with_device(device_)
         .verify(cache);
-    RuntimeCheck(kv_stride.unwrap() >= kWidth && kv_stride.unwrap() % 2 == 0, "MXFP4 SWA KV rows must not overlap");
+    RuntimeCheck(
+        kv_stride.unwrap() >= kWidth && kv_stride.unwrap() % 2 == 0 &&
+            reinterpret_cast<uintptr_t>(kv.data_ptr()) % 4 == 0,
+        "MXFP4 SWA KV rows must not overlap and must be 4-byte aligned");
+    RuntimeCheck(reinterpret_cast<uintptr_t>(weight.data_ptr()) % 4 == 0, "MXFP4 norm weights must be 4-byte aligned");
     RuntimeCheck(
         cache_stride.unwrap() % 16 == 0 && reinterpret_cast<uintptr_t>(cache.data_ptr()) % 16 == 0,
         "MXFP4 cache rows must be 16-byte aligned");

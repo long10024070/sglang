@@ -7,8 +7,9 @@ at least amax / 6; all-zero blocks and blocks whose scale would be below 2^-30
 store scale byte 127 with zero values, and byte 255 is invalid. A row with a
 non-finite value or a block scale above 2^30 is stored as all zeros (payload 0,
 every scale 127, RoPE 0). E2M1 rounds midpoints to the even code and keeps the
-sign bit of a negative value that rounds to zero. The per-block math matches the 512-value DSA ``mxfp4_ds_mla``
-row; the row size and layout differ. Row and RoPE starts are 16-byte aligned.
+sign bit of a negative value that rounds to zero. The per-block math matches the
+512-value DSA MLA row proposed as ``mxfp4_ds_mla`` in sgl-project/sglang#54690;
+the row size and layout differ. Row and RoPE starts are 16-byte aligned.
 """
 
 from __future__ import annotations

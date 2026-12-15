@@ -931,6 +931,17 @@ struct DSV41MXFP4AttentionKernel {
       const TensorView& out,
       const double softmax_scale) -> dsv41_mxfp4_attention::Args {
     dsv41_mxfp4_attention::Args a;
+    host::RuntimeCheck(
+        reinterpret_cast<uintptr_t>(q.data_ptr()) % 16 == 0 && q.stride(1) % 8 == 0 && q.stride(0) % 8 == 0,
+        "MXFP4 attention queries must be 16-byte aligned");
+    host::RuntimeCheck(
+        reinterpret_cast<uintptr_t>(out.data_ptr()) % 16 == 0 && out.stride(1) % 8 == 0 && out.stride(0) % 8 == 0,
+        "MXFP4 attention output must be 16-byte aligned");
+    if (freqs.has_value()) {
+      host::RuntimeCheck(
+          reinterpret_cast<uintptr_t>(freqs.value().data_ptr()) % 16 == 0 && freqs.value().stride(0) % 4 == 0,
+          "MXFP4 inverse RoPE frequencies must be 16-byte aligned");
+    }
     a.q = static_cast<const uint16_t*>(q.data_ptr());
     a.qs = q.stride(0);
     a.qh = q.stride(1);

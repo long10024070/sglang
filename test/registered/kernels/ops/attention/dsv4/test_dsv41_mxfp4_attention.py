@@ -286,6 +286,34 @@ class TestDSV41MXFP4Attention(CustomTestCase):
                         )
                     )
 
+    def test_zero_row_metadata_stays_in_bounds_and_writes_zeros(self):
+        """Empty metadata must not be loaded for any query row."""
+        _, _, cache = self._literal_cache(8)
+        _, _, extra = self._literal_cache(8)
+        q = (torch.randn((9, 32, 512), device="cuda") * 0.2).bfloat16()
+        for dtype in (torch.int32, torch.int64):
+            indices = torch.empty((0, 64), dtype=dtype, device="cuda")
+            lengths = torch.empty((0,), dtype=dtype, device="cuda")
+            extra_indices = torch.empty((0, 32), dtype=dtype, device="cuda")
+            extra_lengths = torch.empty((0,), dtype=dtype, device="cuda")
+            locations = torch.empty((0,), dtype=dtype, device="cuda")
+            for operation in (dsv41_mxfp4_prefill, dsv41_mxfp4_decode):
+                with self.subTest(dtype=dtype, operation=operation.__name__):
+                    out = torch.full_like(q, 7)
+                    operation(
+                        q,
+                        cache,
+                        indices,
+                        lengths,
+                        None,
+                        extra_cache=extra,
+                        extra_indices=extra_indices,
+                        extra_lengths=extra_lengths,
+                        live_locations=locations,
+                        out=out,
+                    )
+                    self.assertTrue(torch.equal(out, torch.zeros_like(out)))
+
     def test_sink_counted_once_and_all_invalid_first_segment_is_neutral(self):
         """A sink per cache or an -inf/-inf empty tile silently changes the mean."""
         raw_k = torch.zeros((2, 368), device="cuda", dtype=torch.uint8)

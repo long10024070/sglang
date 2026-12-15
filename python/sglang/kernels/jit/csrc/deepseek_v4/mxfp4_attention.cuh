@@ -215,22 +215,24 @@ __device__ __forceinline__ void mx_body(const Args& a) {
   const int eb = w0 + (T >> 6);
   const bool eprim = !wpart || eb < nbw0;
   const int ecol = wpart ? (((eprim ? eb : eb - nbw0) << 6) + (T & 63)) : T;
+  // Metadata tensors may be shorter than the query batch (including empty).
+  // Do not issue any row-dependent metadata load until its row is in bounds.
+  const bool meta_row = token < a.ln;
   const bool early_slots = DEC && (wpart || (!SPLIT && !a.has_extra)) && T < 256 &&
-                           ecol < (eprim ? a.width0 : a.width1) && T < (wpart ? min(w1 - w0, WT) : WT) * 64 &&
-                           token < (a.loc ? a.ln : a.n);
+                           ecol < (eprim ? a.width0 : a.width1) && T < (wpart ? min(w1 - w0, WT) : WT) * 64 && meta_row;
   const long pre_slot = early_slots ? (eprim ? ldi(irow0, ecol, a.idx64_0) : ldi(irow1, ecol, a.idx64_1)) : -1;
   const long act_v = a.active ? ldi(a.active, 0, a.act64) : (long)a.n;
-  const long loc_v = a.loc ? ldi(a.loc, min(token, max(a.ln - 1, 0)), a.loc64) : 1;
-  const long l0_v = ldi(a.len0, (long)token * a.ls0, a.len64_0);
-  const long l1_v = a.has_extra ? ldi(a.len1, (long)token * a.ls1, a.len64_1) : 0;
+  const long loc_v = (a.loc && meta_row) ? ldi(a.loc, token, a.loc64) : 1;
+  const long l0_v = meta_row ? ldi(a.len0, (long)token * a.ls0, a.len64_0) : 0;
+  const long l1_v = (meta_row && a.has_extra) ? ldi(a.len1, (long)token * a.ls1, a.len64_1) : 0;
   // Split decode applies the inverse RoPE in its epilogue: the position is
   // loaded with the row metadata and the cos/sin row right after, so neither
   // is on the critical path (the combine kernel then skips both loads).
   constexpr bool EROT = DEC && SPLIT;
-  const long rpos_v = (EROT && a.freqs && token < (a.loc ? a.ln : a.n)) ? ldi(a.pos, token, a.pos64) : -1;
+  const long rpos_v = (EROT && a.freqs && meta_row) ? ldi(a.pos, token, a.pos64) : -1;
   const int live_count = (int)(act_v < 0 ? 0 : (act_v > a.n ? a.n : act_v));
-  bool live = token < live_count;
-  if (a.loc) live = live && token < a.ln && loc_v > 0;
+  bool live = token < live_count && meta_row;
+  if (a.loc) live = live && loc_v > 0;
   int len0 = 0, len1 = 0;
   if (live) {
     len0 = (int)(l0_v < 0 ? 0 : (l0_v > a.width0 ? a.width0 : l0_v));

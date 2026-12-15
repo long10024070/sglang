@@ -1154,6 +1154,8 @@ def _validate_deepseek_v41_mxfp4(view: Any) -> None:
         ("HiSparse", view.enable_hisparse),
         ("encoder SWA replay", view.enable_encoder_swa_bounded_replay),
         ("unified memory", view.enable_unified_memory),
+        ("decode context parallelism", view.dcp_size != 1),
+        ("prefill context parallelism", view.enable_prefill_cp),
         ("a different draft dtype", view.speculative_draft_kv_cache_dtype is not None),
         (
             "speculative decoding other than DSPARK",

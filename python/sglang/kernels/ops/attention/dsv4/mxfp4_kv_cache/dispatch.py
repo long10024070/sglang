@@ -8,7 +8,7 @@ there are no launch flags or environment overrides.
 from __future__ import annotations
 
 BACKEND_NAME = "mxfp4_sparse_mla"
-DISPATCH_VERSION = "dsv41-mxfp4-dispatch-v3"
+DISPATCH_VERSION = "dsv41-mxfp4-dispatch-v4"
 
 _TABLE = {
     "gfx950": {
@@ -16,14 +16,10 @@ _TABLE = {
         "target_prefill": {"all": "hip:dsv41_mx_prefill"},
         "target_decode": {
             "compressed": "hip:dsv41_mx_decode(split)+combine",
-            "swa_rows>16": "hip:dsv41_mx_decode(split for 3+ tiles)+combine",
-            "swa_rows<=16": "gluon:_decode_partial",
+            "swa_only": "hip:dsv41_mx_decode(split for 3+ tiles)+combine",
         },
         "draft_store_inject": {"all": "hip-jit:norm_rope_store"},
-        "draft_attention": {
-            "rows>16": "hip:dsv41_mx_decode(nosplit)",
-            "rows<=16": "gluon:_decode_partial",
-        },
+        "draft_attention": {"all": "hip:dsv41_mx_decode(split for 3+ tiles)"},
     },
 }
 FAMILIES = tuple(_TABLE["gfx950"])

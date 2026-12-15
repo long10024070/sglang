@@ -81,6 +81,22 @@ for _mod, _fn in _TRITON_KERNELS:
     _register_op(f"attention.{_fn}", KernelBackend.TRITON, module=_mod)
 del _mod, _fn
 
+_DSV41_MXFP4 = "sglang.kernels.ops.attention.dsv4.mxfp4_kv_cache"
+for _mod, _fn in (
+    ("norm_rope_store", "dsv41_mxfp4_norm_rope_store"),
+    ("attention", "dsv41_mxfp4_prefill"),
+    ("attention", "dsv41_mxfp4_decode"),
+):
+    register_kernel(
+        KernelSpec(
+            op=f"attention.{_fn}",
+            backend=KernelBackend.JIT,
+            target=f"{_DSV41_MXFP4}.{_mod}:{_fn}",
+            capabilities=HIP_ONLY,
+        )
+    )
+del _mod, _fn
+
 _register_op("attention.qk_norm_rope", KernelBackend.JIT, capabilities=CUDA_ONLY)
 _register_op("attention.dcp_push_combine", KernelBackend.JIT, capabilities=CUDA_ONLY)
 

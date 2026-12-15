@@ -112,6 +112,16 @@ Columns are runner modes; rows are `compress_ratio` modes of the single
   `init_forward_metadata` at `deepseek_v4_backend.py:713-714`. PCG/BCG
   split-op extend is therefore structurally unreachable.
 
+## MXFP4 KV cache backend (`mxfp4_sparse_mla`, gfx950)
+
+`test_dsv41_mxfp4_hip.py` covers the DeepSeek-V4.1 native MXFP4 path (`--kv-cache-dtype mxfp4_dsv41 --dsv4-attn-backend mxfp4_sparse_mla`) on a real `DeepSeekV4TokenToKVPool` built with `native_mxfp4=True`:
+
+- target and DSPARK draft pools: owner layers, shared compressed producers, the shared full-to-SWA mapping, and both store paths (fused SWA norm + RoPE + store, finished compressed rows) under CUDA graph replay, against the codec oracle in `sglang.test.kernels.deepseek_v4.mxfp4_kv_reference`;
+- `DeepseekV4HipRadixBackend` attention over the MXFP4 pool for `EXTEND` and `TARGET_VERIFY`, with late-layer tail metadata and padded rows (location 0) that move between graph replays;
+- the non-native compressor path, which must keep using the FP8 base implementation.
+
+Kernel correctness lives in `test/registered/kernels/ops/attention/dsv4/test_dsv41_mxfp4_*.py` and `test/registered/kernels/ops/kvcache/test_dsv41_mxfp4_store.py`; the kernel benchmark against the FP8 path is `test/registered/kernels/benchmark/attention/bench_dsv41_mxfp4_attention.py`.
+
 ## Compressor / C4Indexer — intentionally out of scope for this matrix
 
 `Compressor` and `C4Indexer` are `nn.Module` instances owned by the DSV4
